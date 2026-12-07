@@ -1,0 +1,27 @@
+********* Start testing of PlayerTests *********
+Config: Using QtTest library 5.12.12, Qt 5.12.12 (x86_64-little_endian-lp64 shared (dynamic) release build; by Clang 10.0.0 (clang-1000.11.45.5) (Apple))
+PASS   : PlayerTests::initTestCase()
+PASS   : PlayerTests::filenameAndTime()
+PASS   : PlayerTests::formats(PCM16)
+PASS   : PlayerTests::formats(PCM24)
+PASS   : PlayerTests::formats(float)
+PASS   : PlayerTests::formats(IMA_ADPCM)
+PASS   : PlayerTests::formats(MS_ADPCM)
+PASS   : PlayerTests::formats(RF64)
+PASS   : PlayerTests::resamplingAndDownmix()
+PASS   : PlayerTests::aggregateRanges()
+PASS   : PlayerTests::waveformAndCache()
+PASS   : PlayerTests::fractionalWindowRate()
+PASS   : PlayerTests::unwritableCacheAndCancellation()
+PASS   : PlayerTests::decoderQueue()
+PASS   : PlayerTests::engineStates()
+PASS   : PlayerTests::timelineInteraction()
+PASS   : PlayerTests::windowDateJump()
+PASS   : PlayerTests::preview()
+QINFO  : PlayerTests::longRecording() 20h analysis: 17651 ms, 3600000 bins
+QINFO  : PlayerTests::longRecording() Peak resident memory: 166.94 MiB
+PASS   : PlayerTests::longRecording()
+PASS   : PlayerTests::audioDevicePlayback()
+PASS   : PlayerTests::cleanupTestCase()
+Totals: 21 passed, 0 failed, 0 skipped, 0 blacklisted, 20438ms
+********* Finished testing of PlayerTests *********

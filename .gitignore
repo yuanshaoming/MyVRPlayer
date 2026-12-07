@@ -1,0 +1,8 @@
+build*/
+.deps/
+dist/
+*.pro.user*
+.DS_Store
+tests/fixtures/
+__pycache__/
+*.pyc

@@ -1,0 +1,9 @@
+********* Start testing of PlayerTests *********
+Config: Using QtTest library 5.12.12, Qt 5.12.12 (x86_64-little_endian-lp64 shared (dynamic) release build; by Clang 10.0.0 (clang-1000.11.45.5) (Apple))
+PASS   : PlayerTests::initTestCase()
+QINFO  : PlayerTests::longRecording() 20h analysis: 6224 ms, 3600000 bins
+QINFO  : PlayerTests::longRecording() Peak resident memory: 123.81 MiB
+PASS   : PlayerTests::longRecording()
+PASS   : PlayerTests::cleanupTestCase()
+Totals: 3 passed, 0 failed, 0 skipped, 0 blacklisted, 6229ms
+********* Finished testing of PlayerTests *********
