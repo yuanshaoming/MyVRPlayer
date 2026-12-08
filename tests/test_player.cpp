@@ -75,7 +75,7 @@ QString PlayerTests::create(const QString &name, int rate, int channels, int for
 void PlayerTests::initTestCase()
 {
     QVERIFY(m_directory.isValid());
-    m_path = create(QStringLiteral("20261207235959.wav"));
+    m_path = create(QStringLiteral("REC20261207235959.wav"));
     QVERIFY(!m_path.isEmpty());
     qRegisterMetaType<PlaybackEngine::State>("PlaybackEngine::State");
 }
@@ -85,11 +85,16 @@ void PlayerTests::filenameAndTime()
     const QDateTime start = recordingStart(m_path);
     QVERIFY(start.isValid());
     QCOMPARE(start.addMSecs(1500).toString("yyyy-MM-dd HH:mm:ss.zzz"), QString("2026-12-08 00:00:00.500"));
-    QVERIFY(!recordingStart("20260229120000.wav").isValid());
-    QVERIFY(recordingStart("20240229120000.WAV").isValid());
-    QVERIFY(!recordingStart("20261207246000.wav").isValid());
-    QVERIFY(!recordingStart("x20261207235959.wav").isValid());
-    QVERIFY(!recordingStart("20261207235959.mp3").isValid());
+    QVERIFY(!recordingStart("REC20260229120000.wav").isValid());
+    QVERIFY(recordingStart("REC20240229120000.WAV").isValid());
+    QCOMPARE(recordingStart("rec20261207235959.wav"), start);
+    QCOMPARE(recordingStart("/recordings/REC20261207235959.wav"), start);
+    QVERIFY(!recordingStart("REC20261207246000.wav").isValid());
+    QVERIFY(!recordingStart("xREC20261207235959.wav").isValid());
+    QVERIFY(!recordingStart("REC20261207235959.mp3").isValid());
+    QVERIFY(!recordingStart("20261207235959.wav").isValid());
+    QVERIFY(!recordingStart("REC2026120723595.wav").isValid());
+    QVERIFY(!recordingStart("REC202612072359590.wav").isValid());
     QCOMPARE(elapsedText(30LL * 3600000 + 123), QString("30:00:00.123"));
     AudioInfo info; info.frames = 3456000000LL; info.sampleRate = 48000;
     QCOMPARE(info.durationMs(), 72000000LL);
@@ -289,7 +294,7 @@ void PlayerTests::windowDateJump()
     QVERIFY(target && jump && position);
     target->setText("2026-12-08 00:00:00.500"); QTest::mouseClick(jump, Qt::LeftButton);
     QVERIFY(position->text().contains("00:00:01.500"));
-    const QString invalidName = create("relative.wav");
+    const QString invalidName = create("20261207235959.wav");
     QVERIFY(window.openFile(invalidName)); QVERIFY(!target->isEnabled()); QVERIFY(!jump->isEnabled());
     TimelineWidget *timeline = window.findChild<TimelineWidget *>("detail");
     QTest::mouseClick(timeline, Qt::LeftButton, Qt::NoModifier, QPoint(timeline->width() / 2, 50));

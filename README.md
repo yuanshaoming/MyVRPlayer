@@ -5,7 +5,7 @@
 ## 使用
 
 - 点击“打开 WAV”，或把文件路径作为命令行参数传入。
-- 文件名采用 `yyyyMMddHHmmss.wav`，例如 `20261207235959.wav`。这是录音设备当地的起始时间，不进行电脑时区换算。
+- 文件名采用 `RECyyyyMMddHHmmss.wav`，例如 `REC20261207235959.wav`（不区分大小写）。这是录音设备当地的起始时间，不进行电脑时区换算。
 - 输入 `yyyy-MM-dd HH:mm:ss` 或 `yyyy-MM-dd HH:mm:ss.zzz`，按回车或点击“跳转”。
 - 左键点击概览或局部时间线定位；滚轮缩放，中键拖动局部视图，水平滚动条平移。
 - 跳转保持播放/暂停状态；停止回到文件起点。文件名无效时仍可播放、点击定位，但日期时间定位禁用。
@@ -47,20 +47,20 @@ make
 ## 验证长录音
 
 ```sh
-python3 scripts/generate_fixture.py tests/fixtures/20261207080000.wav
-python3 scripts/generate_fixture.py tests/fixtures/rf64/20261207080000.wav --rf64 --rate 48000
+python3 scripts/generate_fixture.py tests/fixtures/REC20261207080000.wav
+python3 scripts/generate_fixture.py tests/fixtures/rf64/REC20261207080000.wav --rf64 --rate 48000
 ```
 
 两者均为 20 小时单声道 PCM，逻辑大小分别约 2.30 GB、6.91 GB；使用稀疏文件，文件系统或复制方式不保留稀疏属性时可能占用完整空间。已知提示脉冲位于 `00:00:00.500`、`10:00:00.500`、`19:59:59.500`，测试将直接定位并读取这些采样。
 
 ```sh
-MYVR_LONG_AUDIO="$PWD/tests/fixtures/20261207080000.wav" QT_QPA_PLATFORM=offscreen ./build-tests/player_tests longRecording
+MYVR_LONG_AUDIO="$PWD/tests/fixtures/REC20261207080000.wav" QT_QPA_PLATFORM=offscreen ./build-tests/player_tests longRecording
 MYVR_AUDIO_TEST=1 ./build-tests/player_tests audioDevicePlayback
 ```
 
 长录音测试输出分析时间及 Unix 上的峰值常驻内存。声卡测试静音运行，检查播放/暂停、暂停后定位、播放中定位和尾部缓冲排空；需要真实可访问的音频输出设备。Windows 在运行测试前将 `.deps/install/bin` 加入 `PATH`，测试程序位于 `build-tests/release/player_tests.exe`（MSVC）或 `build-tests/player_tests.exe`（其他工具链）。
 
-`python3 scripts/generate_fixture.py tests/fixtures/demo/20261207080000.wav --demo` 可生成 3 分钟演示录音。
+`python3 scripts/generate_fixture.py tests/fixtures/demo/REC20261207080000.wav --demo` 可生成 3 分钟演示录音。
 
 ## 打包
 

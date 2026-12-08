@@ -14,7 +14,7 @@ qint64 AudioInfo::durationMs() const
 QDateTime recordingStart(const QString &path)
 {
     const QString name = QFileInfo(path).fileName();
-    const QRegularExpression pattern(QStringLiteral("^([0-9]{14})\\.wav$"), QRegularExpression::CaseInsensitiveOption);
+    const QRegularExpression pattern(QStringLiteral("^REC([0-9]{14})\\.wav$"), QRegularExpression::CaseInsensitiveOption);
     const QRegularExpressionMatch match = pattern.match(name);
     if (!match.hasMatch()) return QDateTime();
     const QString digits = match.captured(1);

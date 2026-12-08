@@ -30,7 +30,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     open->setObjectName("openFile");
     QHBoxLayout *header = new QHBoxLayout;
     header->addWidget(open);
-    QLabel *hint = new QLabel(QStringLiteral("文件名：yyyyMMddHHmmss.wav  ·  左键定位 / 滚轮缩放 / 中键平移"));
+    QLabel *hint = new QLabel(QStringLiteral("文件名：RECyyyyMMddHHmmss.wav  ·  左键定位 / 滚轮缩放 / 中键平移"));
     header->addWidget(hint); header->addStretch(); layout->addLayout(header);
     m_information = new QLabel(QStringLiteral("尚未打开录音文件"));
     m_information->setTextFormat(Qt::PlainText);
@@ -129,7 +129,7 @@ bool MainWindow::openFile(const QString &path)
     const qint64 duration = info.durationMs();
     const QString range = m_start.isValid()
         ? QStringLiteral("录音时间 %1 → %2（录音当地时间）").arg(m_start.toString("yyyy-MM-dd HH:mm:ss"), m_start.addMSecs(duration).toString("yyyy-MM-dd HH:mm:ss.zzz"))
-        : QStringLiteral("文件名不符合 yyyyMMddHHmmss.wav 或日期无效；可使用相对时间播放与点击定位。");
+        : QStringLiteral("文件名不符合 RECyyyyMMddHHmmss.wav 或日期无效；可使用相对时间播放与点击定位。");
     m_information->setText(QStringLiteral("%1\n%2 · %3 Hz · %4 声道 · 时长 %5\n%6")
         .arg(QFileInfo(path).fileName(), info.encoding).arg(info.sampleRate).arg(info.channels).arg(elapsedText(duration), range));
     setWindowTitle(QFileInfo(path).fileName() + QStringLiteral(" — 录音时间线播放器"));
