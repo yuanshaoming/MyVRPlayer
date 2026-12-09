@@ -1,4 +1,4 @@
-#include "playbackengine.h"
+﻿#include "playbackengine.h"
 #include <QAudioDeviceInfo>
 #include <QMutexLocker>
 
@@ -95,7 +95,7 @@ bool PlaybackEngine::open(const QString &path, QString *error)
     for (int rate : rates) {
         for (int count : channels) {
             QAudioFormat format;
-            format.setCodec(QStringLiteral("audio/pcm"));
+            format.setCodec(QString::fromUtf8("audio/pcm"));
             format.setSampleRate(rate);
             format.setChannelCount(count);
             format.setSampleSize(16);
@@ -156,7 +156,7 @@ void PlaybackEngine::resetOutput()
 void PlaybackEngine::play()
 {
     if (m_state == Closed || m_state == Playing) return;
-    if (!m_audio) { emit failed(QStringLiteral("没有支持 16 位 PCM 的音频输出设备；仍可查看波形和定位。")); return; }
+    if (!m_audio) { emit failed(QString::fromUtf8("没有支持 16 位 PCM 的音频输出设备；仍可查看波形和定位。")); return; }
     if (m_positionMs >= m_info.durationMs()) seekToMs(0);
     if (m_sink && m_audio->state() == QAudio::SuspendedState) {
         m_audio->resume();
@@ -164,7 +164,7 @@ void PlaybackEngine::play()
         m_sink = m_audio->start();
     }
     if (!m_sink || m_audio->error() != QAudio::NoError) {
-        emit failed(QStringLiteral("无法打开音频输出设备。")); return;
+        emit failed(QString::fromUtf8("无法打开音频输出设备。")); return;
     }
     setState(Playing);
     m_timer.start();
@@ -225,7 +225,7 @@ void PlaybackEngine::pump()
 {
     if (m_state != Playing || !m_sink) return;
     if (m_audio->error() != QAudio::NoError && m_audio->error() != QAudio::UnderrunError) {
-        pause(); emit failed(QStringLiteral("音频设备中断或输出失败。")); return;
+        pause(); emit failed(QString::fromUtf8("音频设备中断或输出失败。")); return;
     }
     const int frameBytes = m_format.channelCount() * 2;
     int room = m_audio->bytesFree() / frameBytes * frameBytes;
@@ -233,7 +233,7 @@ void PlaybackEngine::pump()
         if (m_pending.isEmpty()) m_pending = m_worker->take(room);
         if (!m_pending.isEmpty()) {
             const qint64 written = m_sink->write(m_pending.constData(), qMin(room, m_pending.size()));
-            if (written < 0) { pause(); emit failed(QStringLiteral("音频写入失败。")); return; }
+            if (written < 0) { pause(); emit failed(QString::fromUtf8("音频写入失败。")); return; }
             m_pending.remove(0, int(written));
             m_submittedBytes += written;
         }

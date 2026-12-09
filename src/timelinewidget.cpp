@@ -1,4 +1,4 @@
-#include "timelinewidget.h"
+﻿#include "timelinewidget.h"
 #include <QMouseEvent>
 #include <QPainter>
 #include <QToolTip>
@@ -10,7 +10,7 @@ TimelineWidget::TimelineWidget(bool overview, QWidget *parent) : QWidget(parent)
     setMinimumHeight(overview ? 100 : 220);
     setMouseTracking(true);
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-    setToolTip(QStringLiteral("左键点击定位；滚轮缩放；中键拖动平移"));
+    setToolTip(QString::fromUtf8("左键点击定位；滚轮缩放；中键拖动平移"));
 }
 
 void TimelineWidget::setRecording(qint64 duration, const QDateTime &start, const WaveformData *data)
@@ -47,7 +47,7 @@ void TimelineWidget::paintEvent(QPaintEvent *)
     const int center = (top + bottom) / 2;
     if (!m_duration || !m_viewSpan) {
         painter.setPen(QColor("#aab8c8"));
-        painter.drawText(rect(), Qt::AlignCenter, QStringLiteral("打开 WAV 文件以查看录音时间线"));
+        painter.drawText(rect(), Qt::AlignCenter, QString::fromUtf8("打开 WAV 文件以查看录音时间线"));
         return;
     }
     const double scale = double(width() - 1) / m_viewSpan;
@@ -57,7 +57,7 @@ void TimelineWidget::paintEvent(QPaintEvent *)
         const QRect pending(pendingX, top, width() - pendingX, bottom - top);
         painter.fillRect(pending, QBrush(QColor("#263545"), Qt::BDiagPattern));
         painter.setPen(QColor("#aab8c8"));
-        if (pending.width() > 70) painter.drawText(pending, Qt::AlignCenter, QStringLiteral("待分析"));
+        if (pending.width() > 70) painter.drawText(pending, Qt::AlignCenter, QString::fromUtf8("待分析"));
     }
     painter.setPen(QColor("#34465b"));
     painter.drawLine(0, center, width(), center);
@@ -127,7 +127,7 @@ void TimelineWidget::mouseMoveEvent(QMouseEvent *event)
         return;
     }
     const qint64 ms = timeAt(event->pos().x());
-    const QString relative = QStringLiteral("相对时间 %1").arg(elapsedText(ms));
+    const QString relative = QString::fromUtf8("相对时间 %1").arg(elapsedText(ms));
     QToolTip::showText(event->globalPos(), m_start.isValid()
         ? m_start.addMSecs(ms).toString("yyyy-MM-dd HH:mm:ss.zzz") + QLatin1Char('\n') + relative : relative, this);
 }

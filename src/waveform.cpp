@@ -1,4 +1,4 @@
-#include "waveform.h"
+﻿#include "waveform.h"
 #include <QCryptographicHash>
 #include <QDataStream>
 #include <QDir>
@@ -67,9 +67,9 @@ QString WaveformWorker::cachePath(const AudioInfo &info, const QString &director
     const QString signature = file.canonicalFilePath() + QLatin1Char('\n') + QString::number(file.size())
         + QLatin1Char('\n') + QString::number(file.lastModified().toMSecsSinceEpoch())
         + QLatin1Char('\n') + QString::number(info.frames) + QLatin1Char('/') + QString::number(info.sampleRate)
-        + QLatin1Char('/') + QString::number(info.channels) + QStringLiteral("/peaks-v1-50hz");
+        + QLatin1Char('/') + QString::number(info.channels) + QString::fromUtf8("/peaks-v1-50hz");
     return QDir(directory).filePath(QString::fromLatin1(QCryptographicHash::hash(signature.toUtf8(), QCryptographicHash::Sha256).toHex())
-                                    + QStringLiteral(".peaks"));
+                                    + QString::fromUtf8(".peaks"));
 }
 
 static void configure(QDataStream &stream)
@@ -133,12 +133,12 @@ void WaveformWorker::run()
     if (!file) { emit failed(m_job, QString::fromUtf8(sf_strerror(nullptr))); return; }
     const qint64 expected = (m_info.frames * 50 + m_info.sampleRate - 1) / m_info.sampleRate;
     if (expected > std::numeric_limits<int>::max()) {
-        sf_close(file); emit failed(m_job, QStringLiteral("录音过长，超出波形索引容量。")); return;
+        sf_close(file); emit failed(m_job, QString::fromUtf8("录音过长，超出波形索引容量。")); return;
     }
     QDir().mkpath(m_cacheDirectory);
     QSaveFile cache(path);
     bool cacheEnabled = cache.open(QIODevice::WriteOnly);
-    if (!cacheEnabled) emit warning(m_job, QStringLiteral("缓存目录不可写，本次波形仅保留在内存中。"));
+    if (!cacheEnabled) emit warning(m_job, QString::fromUtf8("缓存目录不可写，本次波形仅保留在内存中。"));
     if (cacheEnabled) {
         QDataStream header(&cache); configure(header);
         header << quint32(0x56525031) << expected;
@@ -167,7 +167,7 @@ void WaveformWorker::run()
     while (frame < m_info.frames && !m_cancelled.load()) {
         const sf_count_t count = sf_readf_float(file, buffer.data(), 8192);
         if (count <= 0) {
-            const QString error = sf_error(file) ? QString::fromUtf8(sf_strerror(file)) : QStringLiteral("音频数据提前结束。");
+            const QString error = sf_error(file) ? QString::fromUtf8(sf_strerror(file)) : QString::fromUtf8("音频数据提前结束。");
             sf_close(file); emit failed(m_job, error); return;
         }
         for (sf_count_t i = 0; i < count; ++i, ++frame) {
@@ -195,7 +195,7 @@ void WaveformWorker::run()
     }
     if (!cacheEnabled) {
         if (cache.isOpen()) cache.cancelWriting();
-        emit warning(m_job, QStringLiteral("波形缓存保存失败，下次打开将重新分析。"));
+        emit warning(m_job, QString::fromUtf8("波形缓存保存失败，下次打开将重新分析。"));
     }
     emit progress(m_job, 100);
     emit completed(m_job, false);

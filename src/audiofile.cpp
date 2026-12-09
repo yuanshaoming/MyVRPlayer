@@ -1,4 +1,4 @@
-#include "audiofile.h"
+﻿#include "audiofile.h"
 #include <QFile>
 #include <QFileInfo>
 #include <QRegularExpression>
@@ -14,7 +14,7 @@ qint64 AudioInfo::durationMs() const
 QDateTime recordingStart(const QString &path)
 {
     const QString name = QFileInfo(path).fileName();
-    const QRegularExpression pattern(QStringLiteral("^REC([0-9]{14})\\.wav$"), QRegularExpression::CaseInsensitiveOption);
+    const QRegularExpression pattern(QString::fromUtf8("^REC([0-9]{14})\\.wav$"), QRegularExpression::CaseInsensitiveOption);
     const QRegularExpressionMatch match = pattern.match(name);
     if (!match.hasMatch()) return QDateTime();
     const QString digits = match.captured(1);
@@ -26,7 +26,7 @@ QDateTime recordingStart(const QString &path)
 QString elapsedText(qint64 ms)
 {
     ms = qMax(qint64(0), ms);
-    return QStringLiteral("%1:%2:%3.%4").arg(ms / 3600000, 2, 10, QLatin1Char('0'))
+    return QString::fromUtf8("%1:%2:%3.%4").arg(ms / 3600000, 2, 10, QLatin1Char('0'))
         .arg(ms / 60000 % 60, 2, 10, QLatin1Char('0')).arg(ms / 1000 % 60, 2, 10, QLatin1Char('0'))
         .arg(ms % 1000, 3, 10, QLatin1Char('0'));
 }
@@ -59,10 +59,10 @@ bool inspectAudio(const QString &path, AudioInfo *info, QString *error)
         sf_command(file, SFC_GET_FORMAT_INFO, &format, sizeof(format));
         info->encoding = QString::fromUtf8(format.name ? format.name : "Unknown WAV encoding");
     } else {
-        *error = QStringLiteral("仅支持有效的 WAV/WAVEX/RF64 文件（1～32 声道）。");
+        *error = QString::fromUtf8("仅支持有效的 WAV/WAVEX/RF64 文件（1～32 声道）。");
     }
     sf_close(file);
-    if (valid && !info->seekable) { *error = QStringLiteral("该文件不支持随机定位。"); return false; }
+    if (valid && !info->seekable) { *error = QString::fromUtf8("该文件不支持随机定位。"); return false; }
     return valid;
 }
 
@@ -102,7 +102,7 @@ bool PcmDecoder::fill(qint64 through, QString *error)
     while (m_nextFrame <= through && m_nextFrame < m_info.frames) {
         const sf_count_t count = sf_readf_float(m_file, block.data(), 4096);
         if (count <= 0) {
-            *error = sf_error(m_file) ? QString::fromUtf8(sf_strerror(m_file)) : QStringLiteral("音频数据提前结束。");
+            *error = sf_error(m_file) ? QString::fromUtf8(sf_strerror(m_file)) : QString::fromUtf8("音频数据提前结束。");
             return false;
         }
         const int old = m_input.size();

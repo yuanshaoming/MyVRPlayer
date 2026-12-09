@@ -1,4 +1,4 @@
-#include "mainwindow.h"
+﻿#include "mainwindow.h"
 #include <QAction>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -17,58 +17,59 @@
 #include <QStatusBar>
 #include <QVBoxLayout>
 
+
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
 {
-    setWindowTitle(QStringLiteral("录音时间线播放器"));
+    setWindowTitle(QString::fromUtf8("录音时间线播放器"));
     resize(1100, 720);
     QWidget *body = new QWidget(this);
     setCentralWidget(body);
     QVBoxLayout *layout = new QVBoxLayout(body);
     layout->setContentsMargins(18, 14, 18, 14);
     layout->setSpacing(10);
-    QPushButton *open = new QPushButton(QStringLiteral("打开 WAV…"));
+    QPushButton *open = new QPushButton(QString::fromUtf8("打开 WAV…"));
     open->setObjectName("openFile");
     QHBoxLayout *header = new QHBoxLayout;
     header->addWidget(open);
-    QLabel *hint = new QLabel(QStringLiteral("文件名：RECyyyyMMddHHmmss.wav  ·  左键定位 / 滚轮缩放 / 中键平移"));
+    QLabel *hint = new QLabel(QString::fromUtf8("文件名：yyyyMMddHHmmss.wav  ·  左键定位 / 滚轮缩放 / 中键平移"));
     header->addWidget(hint); header->addStretch(); layout->addLayout(header);
-    m_information = new QLabel(QStringLiteral("尚未打开录音文件"));
+    m_information = new QLabel(QString::fromUtf8("尚未打开录音文件"));
     m_information->setTextFormat(Qt::PlainText);
     m_information->setWordWrap(true);
     m_information->setTextInteractionFlags(Qt::TextSelectableByMouse);
     layout->addWidget(m_information);
-    layout->addWidget(new QLabel(QStringLiteral("全程概览")));
+    layout->addWidget(new QLabel(QString::fromUtf8("全程概览")));
     m_overview = new TimelineWidget(true); m_overview->setObjectName("overview");
     layout->addWidget(m_overview, 1);
-    layout->addWidget(new QLabel(QStringLiteral("局部时间线 · 相对幅度（固定满幅刻度）")));
+    layout->addWidget(new QLabel(QString::fromUtf8("局部时间线 · 相对幅度（固定满幅刻度）")));
     m_detail = new TimelineWidget(false); m_detail->setObjectName("detail");
     layout->addWidget(m_detail, 3);
     m_scroll = new QScrollBar(Qt::Horizontal); m_scroll->setRange(0, 1000000);
     layout->addWidget(m_scroll);
     QHBoxLayout *jump = new QHBoxLayout;
-    jump->addWidget(new QLabel(QStringLiteral("目标日期时间")));
+    jump->addWidget(new QLabel(QString::fromUtf8("目标日期时间")));
     m_target = new QLineEdit; m_target->setObjectName("targetTime");
-    m_target->setPlaceholderText(QStringLiteral("yyyy-MM-dd HH:mm:ss[.zzz]"));
+    m_target->setPlaceholderText(QString::fromUtf8("yyyy-MM-dd HH:mm:ss[.zzz]"));
     m_target->setMinimumWidth(240); jump->addWidget(m_target);
-    m_jump = new QPushButton(QStringLiteral("跳转")); m_jump->setObjectName("jump");
+    m_jump = new QPushButton(QString::fromUtf8("跳转")); m_jump->setObjectName("jump");
     jump->addWidget(m_jump); jump->addStretch(); layout->addLayout(jump);
     QHBoxLayout *controls = new QHBoxLayout;
-    m_play = new QPushButton(QStringLiteral("播放")); m_play->setObjectName("play");
-    QPushButton *stop = new QPushButton(QStringLiteral("停止")); stop->setObjectName("stop");
-    QPushButton *back = new QPushButton(QStringLiteral("−5 秒"));
-    QPushButton *forward = new QPushButton(QStringLiteral("+5 秒"));
+    m_play = new QPushButton(QString::fromUtf8("播放")); m_play->setObjectName("play");
+    QPushButton *stop = new QPushButton(QString::fromUtf8("停止")); stop->setObjectName("stop");
+    QPushButton *back = new QPushButton(QString::fromUtf8("−5 秒"));
+    QPushButton *forward = new QPushButton(QString::fromUtf8("+5 秒"));
     for (QPushButton *button : {m_play, stop, back, forward}) controls->addWidget(button);
-    controls->addStretch(); controls->addWidget(new QLabel(QStringLiteral("音量")));
+    controls->addStretch(); controls->addWidget(new QLabel(QString::fromUtf8("音量")));
     QSlider *volume = new QSlider(Qt::Horizontal); volume->setRange(0, 100); volume->setValue(80); volume->setMaximumWidth(160);
     controls->addWidget(volume); layout->addLayout(controls);
-    m_position = new QLabel(QStringLiteral("相对时间 00:00:00.000"));
+    m_position = new QLabel(QString::fromUtf8("相对时间 00:00:00.000"));
     m_position->setObjectName("position"); layout->addWidget(m_position);
     m_progress = new QProgressBar; m_progress->setRange(0, 100); m_progress->setMaximumWidth(160);
-    m_analysisStatus = new QLabel(QStringLiteral("等待打开文件"));
+    m_analysisStatus = new QLabel(QString::fromUtf8("等待打开文件"));
     statusBar()->addWidget(m_analysisStatus, 1); statusBar()->addPermanentWidget(m_progress);
     m_fileControls = QList<QWidget *>() << m_play << stop << back << forward << m_target << m_jump << m_scroll;
     for (QWidget *control : m_fileControls) control->setEnabled(false);
-    QAction *openAction = menuBar()->addMenu(QStringLiteral("文件"))->addAction(QStringLiteral("打开 WAV…"));
+    QAction *openAction = menuBar()->addMenu(QString::fromUtf8("文件"))->addAction(QString::fromUtf8("打开 WAV…"));
     openAction->setShortcut(QKeySequence::Open);
     connect(openAction, &QAction::triggered, this, &MainWindow::chooseFile);
     connect(open, &QPushButton::clicked, this, &MainWindow::chooseFile);
@@ -83,12 +84,12 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     connect(volume, &QSlider::valueChanged, &m_player, &PlaybackEngine::setVolume);
     connect(&m_player, &PlaybackEngine::positionChanged, this, &MainWindow::updatePosition);
     connect(&m_player, &PlaybackEngine::stateChanged, this, [this](PlaybackEngine::State state) {
-        m_play->setText(state == PlaybackEngine::Playing ? QStringLiteral("暂停") : QStringLiteral("播放"));
+        m_play->setText(state == PlaybackEngine::Playing ? QString::fromUtf8("暂停") : QString::fromUtf8("播放"));
         if (state == PlaybackEngine::Closed) {
             for (QWidget *control : m_fileControls) control->setEnabled(false);
         }
     });
-    connect(&m_player, &PlaybackEngine::failed, this, [this](const QString &error) { QMessageBox::warning(this, QStringLiteral("播放提示"), error); });
+    connect(&m_player, &PlaybackEngine::failed, this, [this](const QString &error) { QMessageBox::warning(this, QString::fromUtf8("播放提示"), error); });
     connect(m_overview, &TimelineWidget::seekRequested, this, [this](qint64 ms) { seek(ms, true); });
     connect(m_detail, &TimelineWidget::seekRequested, this, [this](qint64 ms) { seek(ms, false); });
     connect(m_detail, &TimelineWidget::viewportChanged, this, &MainWindow::setViewport);
@@ -108,7 +109,7 @@ MainWindow::~MainWindow()
 
 void MainWindow::chooseFile()
 {
-    const QString path = QFileDialog::getOpenFileName(this, QStringLiteral("打开录音"), QString(), QStringLiteral("WAV 录音 (*.wav *.WAV);;所有文件 (*)"));
+    const QString path = QFileDialog::getOpenFileName(this, QString::fromUtf8("打开录音"), QString(), QString::fromUtf8("WAV 录音 (*.wav *.WAV);;所有文件 (*)"));
     if (!path.isEmpty()) openFile(path);
 }
 
@@ -121,18 +122,18 @@ void MainWindow::cancelAnalysis()
 bool MainWindow::openFile(const QString &path)
 {
     QString error;
-    if (!m_player.open(path, &error)) { QMessageBox::warning(this, QStringLiteral("打开失败"), error); return false; }
+    if (!m_player.open(path, &error)) { QMessageBox::warning(this, QString::fromUtf8("打开失败"), error); return false; }
     cancelAnalysis();
     m_waveform.clear();
     m_start = recordingStart(path);
     const AudioInfo &info = m_player.info();
     const qint64 duration = info.durationMs();
     const QString range = m_start.isValid()
-        ? QStringLiteral("录音时间 %1 → %2（录音当地时间）").arg(m_start.toString("yyyy-MM-dd HH:mm:ss"), m_start.addMSecs(duration).toString("yyyy-MM-dd HH:mm:ss.zzz"))
-        : QStringLiteral("文件名不符合 RECyyyyMMddHHmmss.wav 或日期无效；可使用相对时间播放与点击定位。");
+        ? QString::fromUtf8("录音时间 %1 → %2（录音当地时间）").arg(m_start.toString("yyyy-MM-dd HH:mm:ss"), m_start.addMSecs(duration).toString("yyyy-MM-dd HH:mm:ss.zzz"))
+        : QString::fromUtf8("文件名不符合 RECyyyyMMddHHmmss.wav 或日期无效；可使用相对时间播放与点击定位。");
     m_information->setText(QStringLiteral("%1\n%2 · %3 Hz · %4 声道 · 时长 %5\n%6")
         .arg(QFileInfo(path).fileName(), info.encoding).arg(info.sampleRate).arg(info.channels).arg(elapsedText(duration), range));
-    setWindowTitle(QFileInfo(path).fileName() + QStringLiteral(" — 录音时间线播放器"));
+    setWindowTitle(QFileInfo(path).fileName() + QString::fromUtf8(" — 录音时间线播放器"));
     m_overview->setRecording(duration, m_start, &m_waveform);
     m_detail->setRecording(duration, m_start, &m_waveform);
     setViewport(0, qMin(duration, qint64(60000)));
@@ -140,7 +141,7 @@ bool MainWindow::openFile(const QString &path)
     m_target->setEnabled(m_start.isValid()); m_jump->setEnabled(m_start.isValid());
     m_target->setText(m_start.isValid() ? m_start.toString("yyyy-MM-dd HH:mm:ss") : QString());
     updatePosition(0);
-    m_progress->setValue(0); m_analysisStatus->setText(QStringLiteral("正在分析波形，可立即播放和定位"));
+    m_progress->setValue(0); m_analysisStatus->setText(QString::fromUtf8("正在分析波形，可立即播放和定位"));
     m_analyzer = new WaveformWorker(info, QStandardPaths::writableLocation(QStandardPaths::CacheLocation), m_job, this);
     connect(m_analyzer, &WaveformWorker::batchReady, this, [this](quint64 job, const PeakBatch &batch) {
         if (job != m_job) return;
@@ -148,10 +149,10 @@ bool MainWindow::openFile(const QString &path)
     });
     connect(m_analyzer, &WaveformWorker::progress, this, [this](quint64 job, int percent) { if (job == m_job) m_progress->setValue(percent); });
     connect(m_analyzer, &WaveformWorker::completed, this, [this](quint64 job, bool cached) {
-        if (job == m_job) m_analysisStatus->setText(cached ? QStringLiteral("已从缓存加载波形") : QStringLiteral("波形分析完成"));
+        if (job == m_job) m_analysisStatus->setText(cached ? QString::fromUtf8("已从缓存加载波形") : QString::fromUtf8("波形分析完成"));
     });
     connect(m_analyzer, &WaveformWorker::failed, this, [this](quint64 job, const QString &message) {
-        if (job == m_job) m_analysisStatus->setText(QStringLiteral("波形分析失败：") + message);
+        if (job == m_job) m_analysisStatus->setText(QString::fromUtf8("波形分析失败：") + message);
     });
     connect(m_analyzer, &WaveformWorker::warning, this, [this](quint64 job, const QString &message) {
         if (job == m_job) statusBar()->showMessage(message, 15000);
@@ -180,8 +181,8 @@ void MainWindow::seek(qint64 ms, bool center)
 void MainWindow::updatePosition(qint64 ms)
 {
     m_overview->setPosition(ms); m_detail->setPosition(ms);
-    QString text = QStringLiteral("相对时间 %1 / %2").arg(elapsedText(ms), elapsedText(m_player.info().durationMs()));
-    if (m_start.isValid()) text.prepend(m_start.addMSecs(ms).toString("yyyy-MM-dd HH:mm:ss.zzz") + QStringLiteral("    "));
+    QString text = QString::fromUtf8("相对时间 %1 / %2").arg(elapsedText(ms), elapsedText(m_player.info().durationMs()));
+    if (m_start.isValid()) text.prepend(m_start.addMSecs(ms).toString("yyyy-MM-dd HH:mm:ss.zzz") + QString::fromUtf8("    "));
     m_position->setText(text);
     if (m_player.state() == PlaybackEngine::Playing && (ms < m_detail->viewStart() || ms > m_detail->viewStart() + m_detail->viewSpan()))
         setViewport(ms - m_detail->viewSpan() / 4, m_detail->viewSpan());
@@ -191,17 +192,17 @@ void MainWindow::jumpToDateTime()
 {
     if (!m_start.isValid()) return;
     const QString text = m_target->text().trimmed();
-    const QString format = text.contains(QLatin1Char('.')) ? QStringLiteral("yyyy-MM-dd HH:mm:ss.zzz") : QStringLiteral("yyyy-MM-dd HH:mm:ss");
-    const QDate date = QDate::fromString(text.left(10), QStringLiteral("yyyy-MM-dd"));
+    const QString format = text.contains(QLatin1Char('.')) ? QString::fromUtf8("yyyy-MM-dd HH:mm:ss.zzz") : QString::fromUtf8("yyyy-MM-dd HH:mm:ss");
+    const QDate date = QDate::fromString(text.left(10), QString::fromUtf8("yyyy-MM-dd"));
     const QTime time = QTime::fromString(text.mid(11), text.contains(QLatin1Char('.'))
-        ? QStringLiteral("HH:mm:ss.zzz") : QStringLiteral("HH:mm:ss"));
+        ? QString::fromUtf8("HH:mm:ss.zzz") : QString::fromUtf8("HH:mm:ss"));
     const QDateTime target(date, time, Qt::UTC);
     if (!target.isValid() || target.toString(format) != text) {
-        QMessageBox::warning(this, QStringLiteral("时间格式错误"), QStringLiteral("请输入 yyyy-MM-dd HH:mm:ss 或 yyyy-MM-dd HH:mm:ss.zzz。")); return;
+        QMessageBox::warning(this, QString::fromUtf8("时间格式错误"), QString::fromUtf8("请输入 yyyy-MM-dd HH:mm:ss 或 yyyy-MM-dd HH:mm:ss.zzz。")); return;
     }
     const qint64 ms = m_start.msecsTo(target);
     if (ms < 0 || ms > m_player.info().durationMs()) {
-        QMessageBox::warning(this, QStringLiteral("目标时间超出录音范围"), QStringLiteral("有效范围：%1 ～ %2")
+        QMessageBox::warning(this, QString::fromUtf8("目标时间超出录音范围"), QString::fromUtf8("有效范围：%1 ～ %2")
             .arg(m_start.toString("yyyy-MM-dd HH:mm:ss.zzz"), m_start.addMSecs(m_player.info().durationMs()).toString("yyyy-MM-dd HH:mm:ss.zzz")));
         return;
     }
