@@ -24,6 +24,28 @@ private:
     QVector<PeakBatch> m_levels;
 };
 
+struct SoundSegment {
+    qint64 startMs = 0;
+    qint64 endMs = 0;
+};
+
+class ActivityIndex {
+public:
+    void reset(float threshold, qint64 durationMs);
+    bool advance(const WaveformData &data, int maxBins = 8192);
+    qint64 processedBins() const { return m_bin; }
+    qint64 nextStart(qint64 positionMs) const;
+private:
+    QVector<SoundSegment> m_segments;
+    SoundSegment m_current;
+    float m_threshold = 0.01f;
+    qint64 m_durationMs = 0;
+    qint64 m_bin = 0;
+    int m_silentBins = 0;
+    bool m_active = false;
+    bool m_ready = false;
+};
+
 class WaveformWorker : public QThread {
     Q_OBJECT
 public:

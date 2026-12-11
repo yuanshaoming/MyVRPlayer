@@ -8,6 +8,9 @@
 #include <QAudioDeviceInfo>
 #include <QLabel>
 #include <QLineEdit>
+#include <QSpinBox>
+#include <QStatusBar>
+#include <QSlider>
 #include <QPushButton>
 #include <QTemporaryDir>
 #include <QtEndian>
@@ -31,12 +34,13 @@ private slots:
     void decoderQueue();
     void engineStates();
     void timelineInteraction();
-    void windowDateJump();
+    void activitySegments();
+    void windowSoundJump();
     void preview();
     void longRecording();
     void audioDevicePlayback();
 private:
-    QString create(const QString &name, int rate = 16000, int channels = 1, int format = SF_FORMAT_WAV | SF_FORMAT_PCM_16);
+    QString create(const QString &name, int rate = 16000, int channels = 1, int format = SF_FORMAT_WAV | SF_FORMAT_PCM_16, int pulseStep = 1);
     QAudioFormat output(int rate = 16000, int channels = 1);
     QTemporaryDir m_directory;
     QString m_path;
@@ -50,7 +54,7 @@ QAudioFormat PlayerTests::output(int rate, int channels)
     return format;
 }
 
-QString PlayerTests::create(const QString &name, int rate, int channels, int format)
+QString PlayerTests::create(const QString &name, int rate, int channels, int format, int pulseStep)
 {
     const QString path = m_directory.filePath(name);
     SF_INFO info = {}; info.samplerate = rate; info.channels = channels; info.format = format;
@@ -61,7 +65,7 @@ QString PlayerTests::create(const QString &name, int rate, int channels, int for
 #endif
     if (!file) return QString();
     QVector<float> data(rate * 3 * channels, 0);
-    for (int second = 0; second < 3; ++second) {
+    for (int second = 0; second < 3; second += pulseStep) {
         for (int i = 0; i < rate / 100; ++i) {
             const int frame = second * rate + rate / 2 + i;
             for (int c = 0; c < channels; ++c) data[frame * channels + c] = c % 2 ? -0.75f : 0.75f;
@@ -203,6 +207,10 @@ void PlayerTests::waveformAndCache()
         const Peak pulse = data.range(25, 26);
         QVERIFY(pulse.maximum > 0.74f); QVERIFY(pulse.minimum < -0.74f);
         QCOMPARE(data.range(0, 10).maximum, 0.0f);
+        ActivityIndex index; index.reset(0.01f, info.durationMs());
+        while (!index.advance(data)) {}
+        QCOMPARE(index.nextStart(0), 500LL);
+        QCOMPARE(index.nextStart(500), -1LL); // All three pulses have only 980 ms gaps.
         if (pass == 1) {
             QFile file(WaveformWorker::cachePath(info, cache)); QVERIFY(file.open(QIODevice::ReadWrite));
             QVERIFY(file.seek(20)); QCOMPARE(file.write("BAD!", 4), 4LL);
@@ -284,21 +292,103 @@ void PlayerTests::timelineInteraction()
     const QPixmap image = widget.grab(); QVERIFY(!image.isNull());
 }
 
-void PlayerTests::windowDateJump()
+void PlayerTests::activitySegments()
 {
+    PeakBatch peaks(170);
+    peaks[5].maximum = 0.01f; // Equality counts; one-window sounds survive.
+    peaks[55].minimum = -0.02f; // 980 ms silence: same segment.
+    peaks[106].maximum = 0.1f; // 1000 ms silence: new segment.
+    peaks[140].maximum = 0.009f; // Below threshold.
+    peaks[169].minimum = -0.5f; // Final partial window.
+    WaveformData data; data.append(peaks);
+    for (int batch : {1, 7, 8192}) {
+        ActivityIndex index; index.reset(0.01f, 3395);
+        QCOMPARE(index.nextStart(0), -1LL);
+        while (!index.advance(data, batch)) {}
+        QCOMPARE(index.nextStart(0), 100LL);
+        for (qint64 ms : {100LL, 120LL, 600LL, 1100LL, 1120LL})
+            QCOMPARE(index.nextStart(ms), 2120LL);
+        QCOMPARE(index.nextStart(2120), 3380LL);
+        QCOMPARE(index.nextStart(3380), -1LL);
+        QCOMPARE(index.nextStart(3395), -1LL);
+        index.reset(0.2f, 3395);
+        while (!index.advance(data, batch)) {}
+        QCOMPARE(index.nextStart(0), 3380LL);
+        index.reset(1.0f, 3395);
+        while (!index.advance(data, batch)) {}
+        QCOMPARE(index.nextStart(0), -1LL);
+    }
+    ActivityIndex index;
+    WaveformData silence; silence.append(PeakBatch(100));
+    index.reset(0.01f, 2000); QVERIFY(index.advance(silence));
+    QCOMPARE(index.nextStart(0), -1LL);
+    PeakBatch first(1); first[0].maximum = 1;
+    WaveformData atStart; atStart.append(first);
+    index.reset(1.0f, 5); QVERIFY(index.advance(atStart));
+    QCOMPARE(index.nextStart(-1), 0LL);
+    QCOMPARE(index.nextStart(0), -1LL);
+}
+
+void PlayerTests::windowSoundJump()
+{
+    const QString path = create("jump.wav", 16000, 1, SF_FORMAT_WAV | SF_FORMAT_PCM_16, 2);
+    QVERIFY(!path.isEmpty());
     MainWindow window;
-    QVERIFY(window.openFile(m_path));
-    QLineEdit *target = window.findChild<QLineEdit *>("targetTime");
+    QVERIFY(window.openFile(path)); // Invalid timestamp must not disable sound navigation.
+    QVERIFY(!window.findChild<QLineEdit *>("targetTime"));
+    QSpinBox *threshold = window.findChild<QSpinBox *>("silenceThreshold");
     QPushButton *jump = window.findChild<QPushButton *>("jump");
     QLabel *position = window.findChild<QLabel *>("position");
-    QVERIFY(target && jump && position);
-    target->setText("2026-12-08 00:00:00.500"); QTest::mouseClick(jump, Qt::LeftButton);
-    QVERIFY(position->text().contains("00:00:01.500"));
-    const QString invalidName = create("20261207235959.wav");
-    QVERIFY(window.openFile(invalidName)); QVERIFY(!target->isEnabled()); QVERIFY(!jump->isEnabled());
-    TimelineWidget *timeline = window.findChild<TimelineWidget *>("detail");
-    QTest::mouseClick(timeline, Qt::LeftButton, Qt::NoModifier, QPoint(timeline->width() / 2, 50));
-    QVERIFY(!position->text().contains("相对时间 00:00:00.000"));
+    QVERIFY(threshold && jump && position);
+    QCOMPARE(threshold->value(), -40);
+    QVERIFY(!jump->isEnabled());
+    QTRY_VERIFY(jump->isEnabled());
+    QTest::mouseClick(jump, Qt::LeftButton);
+    QVERIFY(position->text().contains("相对时间 00:00:00.500"));
+    QTest::mouseClick(jump, Qt::LeftButton);
+    QVERIFY(position->text().contains("相对时间 00:00:02.500"));
+    const QString last = position->text();
+    QTest::mouseClick(jump, Qt::LeftButton); QCOMPARE(position->text(), last);
+    QVERIFY(window.statusBar()->currentMessage().contains(QString::fromUtf8("没有")));
+    threshold->setValue(-1); QVERIFY(!jump->isEnabled());
+    QTRY_VERIFY(jump->isEnabled());
+    QTest::mouseClick(window.findChild<QPushButton *>("stop"), Qt::LeftButton);
+    QTest::mouseClick(jump, Qt::LeftButton);
+    QVERIFY(position->text().contains("相对时间 00:00:00.000"));
+    threshold->setValue(-80); threshold->setValue(-40); // Discard old queued builds.
+    QTRY_VERIFY(jump->isEnabled());
+    QTest::mouseClick(jump, Qt::LeftButton);
+    QVERIFY(position->text().contains("相对时间 00:00:00.500"));
+    QVERIFY(window.openFile(path)); // Cache path produces the same result.
+    QVERIFY(!jump->isEnabled()); QTRY_VERIFY(jump->isEnabled());
+    QTest::mouseClick(jump, Qt::LeftButton);
+    QVERIFY(position->text().contains("相对时间 00:00:00.500"));
+
+    if (qEnvironmentVariableIsSet("MYVR_AUDIO_TEST")) {
+        window.findChild<QSlider *>()->setValue(0);
+        QPushButton *play = window.findChild<QPushButton *>("play");
+        QTest::mouseClick(play, Qt::LeftButton);
+        QCOMPARE(play->text(), QString::fromUtf8("暂停"));
+        QTest::mouseClick(jump, Qt::LeftButton);
+        QCOMPARE(play->text(), QString::fromUtf8("暂停"));
+        QVERIFY(position->text().contains("相对时间 00:00:02.500"));
+        QTest::mouseClick(play, Qt::LeftButton);
+        QCOMPARE(play->text(), QString::fromUtf8("播放"));
+        QTest::mouseClick(window.findChild<QPushButton *>("stop"), Qt::LeftButton);
+        QTest::mouseClick(play, Qt::LeftButton); QTest::mouseClick(play, Qt::LeftButton);
+        QTest::mouseClick(jump, Qt::LeftButton);
+        QCOMPARE(play->text(), QString::fromUtf8("播放"));
+        QVERIFY(position->text().contains("相对时间 00:00:00.500"));
+        QTest::mouseClick(play, Qt::LeftButton);
+        QTRY_COMPARE(play->text(), QString::fromUtf8("播放")); // Drain before reopening the CoreAudio device.
+    }
+    threshold->setValue(-1);
+    QVERIFY(window.openFile(m_path)); // Switching files cancels pending indexing.
+    QCOMPARE(threshold->value(), -1);
+    QVERIFY(!jump->isEnabled()); QTRY_VERIFY(jump->isEnabled());
+    QTest::mouseClick(jump, Qt::LeftButton);
+    QVERIFY(position->text().contains("相对时间 00:00:00.000"));
+    threshold->setValue(-40); // Destruction cancels the queued continuation.
 }
 
 void PlayerTests::longRecording()
@@ -326,6 +416,15 @@ void PlayerTests::longRecording()
     QCOMPARE(failed.size(), 0); QCOMPARE(done.size(), 1);
     QTRY_COMPARE(data.binCount(), 3600000LL);
     QVERIFY(data.range(3599975, 3599976).maximum > 0.7f);
+    ActivityIndex index; index.reset(0.01f, info.durationMs());
+    QTimer heartbeat; heartbeat.setInterval(0);
+    QSignalSpy ticks(&heartbeat, &QTimer::timeout); heartbeat.start();
+    while (!index.advance(data)) QCoreApplication::processEvents();
+    heartbeat.stop(); QVERIFY(!ticks.isEmpty());
+    QCOMPARE(index.nextStart(0), 500LL);
+    QCOMPARE(index.nextStart(500), 36000500LL);
+    QCOMPARE(index.nextStart(36000500), 71999500LL);
+    QCOMPARE(index.nextStart(71999500), -1LL);
     qInfo("20h analysis: %lld ms, %lld bins", timer.elapsed(), data.binCount());
 #ifdef Q_OS_UNIX
     struct rusage usage = {};

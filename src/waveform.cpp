@@ -7,6 +7,7 @@
 #include <QSaveFile>
 #include <cmath>
 #include <limits>
+#include <algorithm>
 
 static Peak mergePeaks(const Peak &a, const Peak &b)
 {
@@ -50,6 +51,49 @@ Peak WaveformData::range(qint64 first, qint64 end) const
         first += width;
     }
     return result;
+}
+
+void ActivityIndex::reset(float threshold, qint64 durationMs)
+{
+    m_segments.clear();
+    m_current = SoundSegment();
+    m_threshold = threshold;
+    m_durationMs = durationMs;
+    m_bin = 0;
+    m_silentBins = 0;
+    m_active = m_ready = false;
+}
+
+bool ActivityIndex::advance(const WaveformData &data, int maxBins)
+{
+    if (m_ready) return true;
+    const qint64 end = qMin(data.binCount(), m_bin + maxBins);
+    for (; m_bin < end; ++m_bin) {
+        const Peak peak = data.range(m_bin, m_bin + 1);
+        if (qMax(qAbs(peak.minimum), qAbs(peak.maximum)) >= m_threshold) {
+            if (!m_active) m_current.startMs = m_bin * 20;
+            m_active = true;
+            m_current.endMs = qMin((m_bin + 1) * 20, m_durationMs);
+            m_silentBins = 0;
+        } else if (m_active && ++m_silentBins == 50) {
+            m_segments.append(m_current);
+            m_active = false;
+        }
+    }
+    if (m_bin == data.binCount()) {
+        if (m_active) m_segments.append(m_current);
+        m_active = false;
+        m_ready = true;
+    }
+    return m_ready;
+}
+
+qint64 ActivityIndex::nextStart(qint64 positionMs) const
+{
+    if (!m_ready) return -1;
+    const auto next = std::upper_bound(m_segments.constBegin(), m_segments.constEnd(), positionMs,
+        [](qint64 position, const SoundSegment &segment) { return position < segment.startMs; });
+    return next == m_segments.constEnd() ? -1 : next->startMs;
 }
 
 WaveformWorker::WaveformWorker(const AudioInfo &info, const QString &directory, quint64 job, QObject *parent)
