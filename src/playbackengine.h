@@ -2,6 +2,7 @@
 #define PLAYBACKENGINE_H
 
 #include "audiofile.h"
+#include "noisereducer.h"
 #include <QAudioOutput>
 #include <QMutex>
 #include <QThread>
@@ -13,7 +14,7 @@ class DecodeWorker : public QThread {
 public:
     DecodeWorker(const AudioInfo &info, const QAudioFormat &format, QObject *parent = nullptr);
     ~DecodeWorker() override;
-    void seek(qint64 sourceFrame);
+    void seek(qint64 sourceFrame, NoiseReducer::Mode mode = NoiseReducer::Off);
     QByteArray take(int maxBytes);
     int bufferedBytes() const;
     bool finishedReading() const;
@@ -29,6 +30,7 @@ private:
     QWaitCondition m_changed;
     QByteArray m_buffer;
     qint64 m_seekFrame = 0;
+    NoiseReducer::Mode m_mode = NoiseReducer::Off;
     quint64 m_generation = 1;
     bool m_quit = false;
     bool m_eof = false;
@@ -46,12 +48,14 @@ public:
     const AudioInfo &info() const { return m_info; }
     State state() const { return m_state; }
     qint64 positionMs() const { return m_positionMs; }
+    NoiseReducer::Mode noiseReduction() const { return m_noiseReduction; }
 public slots:
     void play();
     void pause();
     void stop();
     void seekToMs(qint64 position);
     void setVolume(int percent);
+    void setNoiseReduction(int mode);
 signals:
     void positionChanged(qint64 milliseconds);
     void stateChanged(PlaybackEngine::State state);
@@ -74,6 +78,7 @@ private:
     qint64 m_submittedBytes = 0;
     QAudioFormat m_format;
     int m_volume = 80;
+    NoiseReducer::Mode m_noiseReduction = NoiseReducer::Off;
     quint64 m_session = 0;
 };
 

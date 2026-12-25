@@ -28,8 +28,10 @@ class PcmDecoder {
 public:
     ~PcmDecoder();
     bool open(const AudioInfo &info, const QAudioFormat &output, QString *error);
-    bool seek(qint64 sourceFrame, QString *error);
+    bool seek(qint64 sourceFrame, QString *error, int prerollFrames = 0);
     QByteArray read(int outputFrames, QString *error);
+    QVector<double> readFrames(int outputFrames, QString *error);
+    QByteArray encodePcm(const QVector<double> &samples) const;
     bool atEnd() const;
 private:
     bool fill(qint64 throughFrame, QString *error);
@@ -41,6 +43,8 @@ private:
     qint64 m_firstFrame = 0;
     qint64 m_nextFrame = 0;
     double m_position = 0;
+    double m_seekPosition = 0;
+    int m_prerollRemaining = 0;
 };
 
 #endif

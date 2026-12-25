@@ -16,10 +16,11 @@ void DecodeWorker::shutdown()
     wait();
 }
 
-void DecodeWorker::seek(qint64 frame)
+void DecodeWorker::seek(qint64 frame, NoiseReducer::Mode mode)
 {
     QMutexLocker lock(&m_mutex);
     m_seekFrame = frame;
+    m_mode = mode;
     ++m_generation;
     m_buffer.clear();
     m_eof = false;
@@ -45,14 +46,27 @@ void DecodeWorker::run()
     if (!decoder.open(m_info, m_format, &error)) { emit failed(error); return; }
     quint64 generation = 0;
     const int frameBytes = m_format.channelCount() * 2;
+    NoiseReducer reducer;
+    QByteArray pending;
+    qint64 discardFrames = 0;
+    bool exhausted = false;
     while (true) {
         m_mutex.lock();
         if (m_quit) { m_mutex.unlock(); return; }
         if (generation != m_generation) {
             generation = m_generation;
             const qint64 frame = m_seekFrame;
+            const NoiseReducer::Mode mode = m_mode;
             m_mutex.unlock();
-            if (!decoder.seek(frame, &error)) { emit failed(error); return; }
+            // One second of history, decoded off the UI thread. Keep the
+            // resampling phase anchored to the requested source frame.
+            discardFrames = mode == NoiseReducer::Off ? 0 : qMin(qint64(m_format.sampleRate()),
+                frame * m_format.sampleRate() / m_info.sampleRate);
+            pending.clear(); exhausted = false;
+            if (!decoder.seek(frame, &error, int(discardFrames))) { emit failed(error); return; }
+            if (!reducer.reset(m_format.sampleRate(), m_format.channelCount(), mode)) {
+                emit failed(QString::fromUtf8("无法分配降噪处理缓冲区。")); return;
+            }
             continue;
         }
         const int room = m_capacity - m_buffer.size();
@@ -61,14 +75,30 @@ void DecodeWorker::run()
             m_mutex.unlock();
             continue;
         }
+        if (!pending.isEmpty()) {
+            const int count = qMin(room, pending.size());
+            m_buffer.append(pending.constData(), count);
+            pending.remove(0, count);
+            m_eof = exhausted && pending.isEmpty();
+            m_mutex.unlock();
+            continue;
+        }
         const int count = qMin(2048, room / frameBytes);
         m_mutex.unlock();
-        const QByteArray block = decoder.read(count, &error);
+        const QVector<double> input = decoder.readFrames(count, &error);
         if (!error.isEmpty()) { emit failed(error); return; }
+        QVector<double> samples = reducer.process(input, decoder.atEnd());
+        const int discard = int(qMin(discardFrames, qint64(samples.size() / m_format.channelCount())));
+        samples.remove(0, discard * m_format.channelCount());
+        discardFrames -= discard;
+        const QByteArray block = decoder.encodePcm(samples);
         QMutexLocker lock(&m_mutex);
         if (generation != m_generation) continue;
-        m_buffer.append(block);
-        m_eof = decoder.atEnd();
+        const int available = qMin(m_capacity - m_buffer.size(), block.size());
+        m_buffer.append(block.constData(), available);
+        pending = block.mid(available);
+        exhausted = decoder.atEnd();
+        m_eof = exhausted && pending.isEmpty();
     }
 }
 
@@ -113,6 +143,7 @@ bool PlaybackEngine::open(const QString &path, QString *error)
         m_audio->setBufferSize(m_format.bytesForDuration(100000));
         m_audio->setVolume(m_volume / 100.0);
         m_worker = new DecodeWorker(info, m_format, this);
+        m_worker->seek(0, m_noiseReduction);
         const quint64 session = m_session;
         connect(m_worker, &DecodeWorker::failed, this, [this, session](const QString &message) {
             if (session != m_session) return;
@@ -197,7 +228,7 @@ void PlaybackEngine::seekToMs(qint64 ms)
     if (m_worker) {
         const qint64 frame = ms == m_info.durationMs() ? m_info.frames
             : ms / 1000 * m_info.sampleRate + ms % 1000 * m_info.sampleRate / 1000;
-        m_worker->seek(frame);
+        m_worker->seek(frame, m_noiseReduction);
     }
     if (playing) m_sink = m_audio->start();
     emit positionChanged(ms);
@@ -207,6 +238,14 @@ void PlaybackEngine::setVolume(int percent)
 {
     m_volume = qBound(0, percent, 100);
     if (m_audio) m_audio->setVolume(m_volume / 100.0);
+}
+
+void PlaybackEngine::setNoiseReduction(int mode)
+{
+    if (mode < NoiseReducer::Off || mode > NoiseReducer::Standard || mode == m_noiseReduction) return;
+    if (m_state == Playing) updatePosition();
+    m_noiseReduction = NoiseReducer::Mode(mode);
+    if (m_state != Closed) seekToMs(m_positionMs);
 }
 
 void PlaybackEngine::updatePosition()

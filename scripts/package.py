@@ -116,6 +116,10 @@ def main():
     qt_licenses = qt.parent.parent / "Licenses"
     if qt_licenses.exists():
         shutil.copytree(qt_licenses, destination / "licenses/Qt")
+    kissfft = destination / "licenses/kissfft"
+    kissfft.mkdir()
+    for filename in ["COPYING", "LICENSES/BSD-3-Clause"]:
+        shutil.copy2(ROOT / "third_party/kissfft" / filename, kissfft / Path(filename).name)
     archive = ROOT / "dist" / name
     if platform.system() == "Darwin":
         # ditto preserves framework symlinks and the application signature.

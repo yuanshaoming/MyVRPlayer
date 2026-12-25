@@ -7,5 +7,6 @@ INCLUDEPATH += ../src
 SOURCES += test_player.cpp ../src/audiofile.cpp ../src/playbackengine.cpp ../src/waveform.cpp ../src/timelinewidget.cpp ../src/mainwindow.cpp
 HEADERS += ../src/audiofile.h ../src/playbackengine.h ../src/waveform.h ../src/timelinewidget.h ../src/mainwindow.h
 include(../sndfile.pri)
+include(../denoise.pri)
 macx: QMAKE_MACOSX_DEPLOYMENT_TARGET = 10.12
 win32-msvc*: QMAKE_CXXFLAGS += /utf-8

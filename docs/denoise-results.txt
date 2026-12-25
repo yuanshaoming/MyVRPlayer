@@ -1,0 +1,73 @@
+********* Start testing of PlayerTests *********
+Config: Using QtTest library 5.12.12, Qt 5.12.12 (x86_64-little_endian-lp64 shared (dynamic) release build; by Clang 10.0.0 (clang-1000.11.45.5) (Apple))
+PASS   : PlayerTests::initTestCase()
+PASS   : PlayerTests::filenameAndTime()
+PASS   : PlayerTests::formats(PCM16)
+PASS   : PlayerTests::formats(PCM24)
+PASS   : PlayerTests::formats(float)
+PASS   : PlayerTests::formats(IMA_ADPCM)
+PASS   : PlayerTests::formats(MS_ADPCM)
+PASS   : PlayerTests::formats(RF64)
+PASS   : PlayerTests::resamplingAndDownmix()
+PASS   : PlayerTests::noiseReductionBoundaries()
+QINFO  : PlayerTests::noiseReductionSignals() Denoise mode 0: background 0.003471, tone 0.019981
+QINFO  : PlayerTests::noiseReductionSignals() Denoise mode 1: background 0.002542, tone 0.019370
+QINFO  : PlayerTests::noiseReductionSignals() Denoise mode 2: background 0.001853, tone 0.018822
+PASS   : PlayerTests::noiseReductionSignals()
+PASS   : PlayerTests::noiseReductionQueue()
+QINFO  : PlayerTests::noiseReductionSample() Sample 0000s mode 0: -54.46 dBFS
+QINFO  : PlayerTests::noiseReductionSample() Sample 0000s mode 1: -56.98 dBFS
+QINFO  : PlayerTests::noiseReductionSample() Sample 0000s mode 2: -59.42 dBFS
+QINFO  : PlayerTests::noiseReductionSample() Sample 0180s mode 0: -54.65 dBFS
+QINFO  : PlayerTests::noiseReductionSample() Sample 0180s mode 1: -57.38 dBFS
+QINFO  : PlayerTests::noiseReductionSample() Sample 0180s mode 2: -60.13 dBFS
+QINFO  : PlayerTests::noiseReductionSample() Sample 0628s mode 0: -44.17 dBFS
+QINFO  : PlayerTests::noiseReductionSample() Sample 0628s mode 1: -44.38 dBFS
+QINFO  : PlayerTests::noiseReductionSample() Sample 0628s mode 2: -44.51 dBFS
+QINFO  : PlayerTests::noiseReductionSample() Sample 0660s mode 0: -40.51 dBFS
+QINFO  : PlayerTests::noiseReductionSample() Sample 0660s mode 1: -40.61 dBFS
+QINFO  : PlayerTests::noiseReductionSample() Sample 0660s mode 2: -40.67 dBFS
+QINFO  : PlayerTests::noiseReductionSample() Sample 0755s mode 0: -43.72 dBFS
+QINFO  : PlayerTests::noiseReductionSample() Sample 0755s mode 1: -43.95 dBFS
+QINFO  : PlayerTests::noiseReductionSample() Sample 0755s mode 2: -44.09 dBFS
+QINFO  : PlayerTests::noiseReductionSample() Sample 0808s mode 0: -41.88 dBFS
+QINFO  : PlayerTests::noiseReductionSample() Sample 0808s mode 1: -42.05 dBFS
+QINFO  : PlayerTests::noiseReductionSample() Sample 0808s mode 2: -42.16 dBFS
+QINFO  : PlayerTests::noiseReductionSample() Sample 1258s mode 0: -42.98 dBFS
+QINFO  : PlayerTests::noiseReductionSample() Sample 1258s mode 1: -43.15 dBFS
+QINFO  : PlayerTests::noiseReductionSample() Sample 1258s mode 2: -43.24 dBFS
+QINFO  : PlayerTests::noiseReductionSample() Sample 1315s mode 0: -32.34 dBFS
+QINFO  : PlayerTests::noiseReductionSample() Sample 1315s mode 1: -32.35 dBFS
+QINFO  : PlayerTests::noiseReductionSample() Sample 1315s mode 2: -32.36 dBFS
+QINFO  : PlayerTests::noiseReductionSample() Sample 1700s mode 0: -45.33 dBFS
+QINFO  : PlayerTests::noiseReductionSample() Sample 1700s mode 1: -45.68 dBFS
+QINFO  : PlayerTests::noiseReductionSample() Sample 1700s mode 2: -45.91 dBFS
+QINFO  : PlayerTests::noiseReductionSample() Sample 2660s mode 0: -46.26 dBFS
+QINFO  : PlayerTests::noiseReductionSample() Sample 2660s mode 1: -46.67 dBFS
+QINFO  : PlayerTests::noiseReductionSample() Sample 2660s mode 2: -46.93 dBFS
+QINFO  : PlayerTests::noiseReductionSample() Sample 3380s mode 0: -45.54 dBFS
+QINFO  : PlayerTests::noiseReductionSample() Sample 3380s mode 1: -45.93 dBFS
+QINFO  : PlayerTests::noiseReductionSample() Sample 3380s mode 2: -46.18 dBFS
+QINFO  : PlayerTests::noiseReductionSample() Sample 3588s mode 0: -54.81 dBFS
+QINFO  : PlayerTests::noiseReductionSample() Sample 3588s mode 1: -57.56 dBFS
+QINFO  : PlayerTests::noiseReductionSample() Sample 3588s mode 2: -60.35 dBFS
+PASS   : PlayerTests::noiseReductionSample()
+PASS   : PlayerTests::aggregateRanges()
+PASS   : PlayerTests::waveformAndCache()
+PASS   : PlayerTests::fractionalWindowRate()
+PASS   : PlayerTests::unwritableCacheAndCancellation()
+PASS   : PlayerTests::decoderQueue()
+PASS   : PlayerTests::engineStates()
+PASS   : PlayerTests::timelineInteraction()
+PASS   : PlayerTests::activitySegments()
+PASS   : PlayerTests::windowSoundJump()
+QWARN  : PlayerTests::preview() This plugin does not support propagateSizeHints()
+QWARN  : PlayerTests::preview() This plugin does not support propagateSizeHints()
+PASS   : PlayerTests::preview()
+QINFO  : PlayerTests::longRecording() 20h analysis: 17529 ms, 3600000 bins
+QINFO  : PlayerTests::longRecording() Peak resident memory: 131.22 MiB
+PASS   : PlayerTests::longRecording()
+PASS   : PlayerTests::audioDevicePlayback()
+PASS   : PlayerTests::cleanupTestCase()
+Totals: 26 passed, 0 failed, 0 skipped, 0 blacklisted, 26064ms
+********* Finished testing of PlayerTests *********

@@ -82,14 +82,17 @@ bool PcmDecoder::open(const AudioInfo &info, const QAudioFormat &output, QString
     return seek(0, error);
 }
 
-bool PcmDecoder::seek(qint64 frame, QString *error)
+bool PcmDecoder::seek(qint64 frame, QString *error, int prerollFrames)
 {
     // Keep the filter history before a seek target, including for block codecs.
-    const qint64 first = qMax(qint64(0), frame - 32);
+    const double position = qMax(0.0, frame - prerollFrames * (double(m_info.sampleRate) / m_output.sampleRate()));
+    const qint64 first = qMax(qint64(0), qint64(position) - 32);
     if (sf_seek(m_file, first, SEEK_SET) != first) {
         *error = QString::fromUtf8(sf_strerror(m_file)); return false;
     }
-    m_position = double(frame);
+    m_position = position;
+    m_seekPosition = double(frame);
+    m_prerollRemaining = prerollFrames;
     m_firstFrame = m_nextFrame = first;
     m_input.clear();
     return true;
@@ -121,8 +124,13 @@ float PcmDecoder::sample(qint64 frame, int channel) const
 
 QByteArray PcmDecoder::read(int count, QString *error)
 {
-    QByteArray bytes;
-    bytes.reserve(count * m_output.channelCount() * 2);
+    return encodePcm(readFrames(count, error));
+}
+
+QVector<double> PcmDecoder::readFrames(int count, QString *error)
+{
+    QVector<double> samples;
+    samples.reserve(count * m_output.channelCount());
     const double step = double(m_info.sampleRate) / m_output.sampleRate();
     const bool sameRate = m_info.sampleRate == m_output.sampleRate();
     const double cutoff = qMin(1.0, 1.0 / step) * 0.94;
@@ -130,7 +138,7 @@ QByteArray PcmDecoder::read(int count, QString *error)
     for (int n = 0; n < count && !atEnd(); ++n) {
         const qint64 center = qint64(m_position);
         const int radius = sameRate ? 0 : 32;
-        if (!fill(center + radius, error)) return QByteArray();
+        if (!fill(center + radius, error)) return QVector<double>();
         double values[32] = {};
         if (sameRate) {
             for (int c = 0; c < m_info.channels; ++c) values[c] = sample(center, c);
@@ -161,16 +169,27 @@ QByteArray PcmDecoder::read(int count, QString *error)
                 if (sources) value /= sources;
             }
             if (!std::isfinite(value)) value = 0;
-            const qint16 pcm = qint16(qBound(-32768, int(std::lround(qBound(-1.0, value, 1.0) * 32767)), 32767));
-            const quint16 encoded = m_output.byteOrder() == QAudioFormat::LittleEndian
-                ? qToLittleEndian(quint16(pcm)) : qToBigEndian(quint16(pcm));
-            bytes.append(reinterpret_cast<const char *>(&encoded), 2);
+            samples.append(value);
         }
         m_position += step;
+        if (m_prerollRemaining && --m_prerollRemaining == 0) m_position = m_seekPosition;
     }
     const qint64 discard = qMax(qint64(0), qint64(m_position) - 33 - m_firstFrame);
     const int remove = int(qMin(discard, qint64(m_input.size() / m_info.channels)));
     if (remove) { m_input.remove(0, remove * m_info.channels); m_firstFrame += remove; }
+    return samples;
+}
+
+QByteArray PcmDecoder::encodePcm(const QVector<double> &samples) const
+{
+    QByteArray bytes;
+    bytes.reserve(samples.size() * 2);
+    for (double value : samples) {
+        const qint16 pcm = qint16(qBound(-32768, int(std::lround(qBound(-1.0, value, 1.0) * 32767)), 32767));
+        const quint16 encoded = m_output.byteOrder() == QAudioFormat::LittleEndian
+            ? qToLittleEndian(quint16(pcm)) : qToBigEndian(quint16(pcm));
+        bytes.append(reinterpret_cast<const char *>(&encoded), 2);
+    }
     return bytes;
 }
 

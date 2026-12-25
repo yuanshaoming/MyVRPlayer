@@ -1,5 +1,6 @@
 ﻿#include "mainwindow.h"
 #include <QAction>
+#include <QComboBox>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QHBoxLayout>
@@ -12,6 +13,7 @@
 #include <QProgressBar>
 #include <QPushButton>
 #include <QScrollBar>
+#include <QSettings>
 #include <QSignalBlocker>
 #include <QSlider>
 #include <QStandardPaths>
@@ -63,7 +65,12 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     QPushButton *back = new QPushButton(QString::fromUtf8("−5 秒"));
     QPushButton *forward = new QPushButton(QString::fromUtf8("+5 秒"));
     for (QPushButton *button : {m_play, stop, back, forward}) controls->addWidget(button);
-    controls->addStretch(); controls->addWidget(new QLabel(QString::fromUtf8("音量")));
+    controls->addStretch(); controls->addWidget(new QLabel(QString::fromUtf8("降噪")));
+    QComboBox *denoise = new QComboBox; denoise->setObjectName("noiseReduction");
+    denoise->addItems(QStringList() << QString::fromUtf8("关闭") << QString::fromUtf8("轻度") << QString::fromUtf8("标准"));
+    denoise->setToolTip(QString::fromUtf8("仅影响播放；轻度优先保留细节，标准加强降噪。切换时可能短暂停顿。"));
+    controls->addWidget(denoise);
+    controls->addWidget(new QLabel(QString::fromUtf8("音量")));
     QSlider *volume = new QSlider(Qt::Horizontal); volume->setRange(0, 100); volume->setValue(80); volume->setMaximumWidth(160);
     controls->addWidget(volume); layout->addLayout(controls);
     m_position = new QLabel(QString::fromUtf8("相对时间 00:00:00.000"));
@@ -71,7 +78,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     m_progress = new QProgressBar; m_progress->setRange(0, 100); m_progress->setMaximumWidth(160);
     m_analysisStatus = new QLabel(QString::fromUtf8("等待打开文件"));
     statusBar()->addWidget(m_analysisStatus, 1); statusBar()->addPermanentWidget(m_progress);
-    m_fileControls = QList<QWidget *>() << m_play << stop << back << forward << m_threshold << m_jump << m_scroll;
+    m_fileControls = QList<QWidget *>() << m_play << stop << back << forward << m_threshold << m_jump << m_scroll << denoise;
     for (QWidget *control : m_fileControls) control->setEnabled(false);
     QAction *openAction = menuBar()->addMenu(QString::fromUtf8("文件"))->addAction(QString::fromUtf8("打开 WAV…"));
     openAction->setShortcut(QKeySequence::Open);
@@ -87,6 +94,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     connect(back, &QPushButton::clicked, this, [this]() { seek(qMax(qint64(0), m_player.positionMs() - 5000), true); });
     connect(forward, &QPushButton::clicked, this, [this]() { seek(qMin(m_player.info().durationMs(), m_player.positionMs() + 5000), true); });
     connect(volume, &QSlider::valueChanged, &m_player, &PlaybackEngine::setVolume);
+    connect(denoise, static_cast<void (QComboBox::*)(int)>(&QComboBox::currentIndexChanged),
+            &m_player, &PlaybackEngine::setNoiseReduction);
     connect(&m_player, &PlaybackEngine::positionChanged, this, &MainWindow::updatePosition);
     connect(&m_player, &PlaybackEngine::stateChanged, this, [this](PlaybackEngine::State state) {
         m_play->setText(state == PlaybackEngine::Playing ? QString::fromUtf8("暂停") : QString::fromUtf8("播放"));
@@ -115,7 +124,9 @@ MainWindow::~MainWindow()
 
 void MainWindow::chooseFile()
 {
-    const QString path = QFileDialog::getOpenFileName(this, QString::fromUtf8("打开录音"), QString(), QString::fromUtf8("WAV 录音 (*.wav *.WAV);;所有文件 (*)"));
+    QString directory = QSettings().value("lastAudioDirectory").toString();
+    if (!QFileInfo(directory).isDir()) directory.clear();
+    const QString path = QFileDialog::getOpenFileName(this, QString::fromUtf8("打开录音"), directory, QString::fromUtf8("WAV 录音 (*.wav *.WAV);;所有文件 (*)"));
     if (!path.isEmpty()) openFile(path);
 }
 
@@ -134,6 +145,7 @@ bool MainWindow::openFile(const QString &path)
     m_waveform.clear();
     m_start = recordingStart(path);
     const AudioInfo &info = m_player.info();
+    QSettings().setValue("lastAudioDirectory", QFileInfo(info.path).absolutePath());
     const qint64 duration = info.durationMs();
     const QString range = m_start.isValid()
         ? QString::fromUtf8("录音时间 %1 → %2（录音当地时间）").arg(m_start.toString("yyyy-MM-dd HH:mm:ss"), m_start.addMSecs(duration).toString("yyyy-MM-dd HH:mm:ss.zzz"))

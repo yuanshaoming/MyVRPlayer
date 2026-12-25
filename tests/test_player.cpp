@@ -6,11 +6,13 @@
 #include <QtTest>
 #include <QElapsedTimer>
 #include <QAudioDeviceInfo>
+#include <QComboBox>
 #include <QLabel>
 #include <QLineEdit>
 #include <QSpinBox>
 #include <QStatusBar>
 #include <QSlider>
+#include <QSettings>
 #include <QPushButton>
 #include <QTemporaryDir>
 #include <QtEndian>
@@ -27,6 +29,10 @@ private slots:
     void formats_data();
     void formats();
     void resamplingAndDownmix();
+    void noiseReductionBoundaries();
+    void noiseReductionSignals();
+    void noiseReductionQueue();
+    void noiseReductionSample();
     void aggregateRanges();
     void waveformAndCache();
     void fractionalWindowRate();
@@ -79,6 +85,9 @@ QString PlayerTests::create(const QString &name, int rate, int channels, int for
 void PlayerTests::initTestCase()
 {
     QVERIFY(m_directory.isValid());
+    QCoreApplication::setOrganizationName("MyVRPlayerTests");
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, m_directory.path());
     m_path = create(QStringLiteral("REC20261207235959.wav"));
     QVERIFY(!m_path.isEmpty());
     qRegisterMetaType<PlaybackEngine::State>("PlaybackEngine::State");
@@ -170,6 +179,150 @@ void PlayerTests::resamplingAndDownmix()
     QVERIFY2(error.isEmpty(), qPrintable(error));
     for (int i = 100; i < 600; ++i)
         QVERIFY(qAbs(qFromLittleEndian<qint16>(reinterpret_cast<const uchar *>(filtered.constData() + i * 2))) < 1000);
+}
+
+static QVector<double> reduceAudio(const QVector<double> &input, int rate, int channels,
+                                   NoiseReducer::Mode mode, int block)
+{
+    NoiseReducer reducer;
+    if (!reducer.reset(rate, channels, mode)) return QVector<double>();
+    QVector<double> result;
+    for (int offset = 0; offset < input.size(); offset += block * channels)
+        result += reducer.process(input.mid(offset, block * channels));
+    result += reducer.process(QVector<double>(), true);
+    return result;
+}
+
+void PlayerTests::noiseReductionBoundaries()
+{
+    for (int rate : {16000, 44100}) for (int channels : {1, 2}) {
+        for (int frames : {1, 255, 256, 257, 511, 512, 513, 16007}) {
+            QVector<double> input(frames * channels, 0);
+            input[0] = 0.75; input[(frames - 1) * channels] = -0.75;
+            for (NoiseReducer::Mode mode : {NoiseReducer::Off, NoiseReducer::Light, NoiseReducer::Standard}) {
+                const QVector<double> a = reduceAudio(input, rate, channels, mode, 37);
+                const QVector<double> b = reduceAudio(input, rate, channels, mode, 2048);
+                QCOMPARE(a.size(), input.size()); QCOMPARE(a, b);
+                if (mode == NoiseReducer::Off) QCOMPARE(a, input);
+                for (int i = 0; i < a.size(); ++i) {
+                    QVERIFY(std::isfinite(a[i])); QVERIFY(std::abs(a[i]) < 1.1);
+                    if (channels == 2 && i % 2) QVERIFY(std::abs(a[i]) < 1e-12);
+                }
+                QVERIFY(std::abs(a[0]) > 0.3);
+                QVERIFY(std::abs(a[(frames - 1) * channels]) > 0.3);
+            }
+        }
+        const QVector<double> silence(rate * channels, 0);
+        QCOMPARE(reduceAudio(silence, rate, channels, NoiseReducer::Standard, 251), silence);
+    }
+    NoiseReducer reducer;
+    QVERIFY(reducer.reset(16000, 1, NoiseReducer::Standard));
+    reducer.process(QVector<double>(1500, 0.5));
+    QVERIFY(reducer.reset(16000, 1, NoiseReducer::Light));
+    QCOMPARE(reducer.process(QVector<double>(2000, 0), true), QVector<double>(2000, 0));
+}
+
+void PlayerTests::noiseReductionSignals()
+{
+    const int rate = 16000;
+    const double pi = 3.14159265358979323846;
+    QVector<double> input(rate * 5);
+    quint32 seed = 1234567;
+    for (int i = 0; i < input.size(); ++i) {
+        seed = seed * 1664525u + 1013904223u;
+        input[i] = (double(seed) / 4294967296.0 - 0.5) * 0.012;
+        if (i >= rate * 2 && i < rate * 4) input[i] += 0.02 * std::sin(2 * pi * 550 * i / rate);
+    }
+    input[rate * 4 + rate / 2] += 0.5;
+    double previousNoise = 1;
+    for (NoiseReducer::Mode mode : {NoiseReducer::Off, NoiseReducer::Light, NoiseReducer::Standard}) {
+        const QVector<double> output = reduceAudio(input, rate, 1, mode, 137);
+        QCOMPARE(output.size(), input.size());
+        double noise = 0, signal = 0;
+        for (int i = rate; i < rate * 2; ++i) noise += output[i] * output[i];
+        noise = std::sqrt(noise / rate);
+        for (int i = rate * 2 + rate / 2; i < rate * 4; ++i)
+            signal += output[i] * std::sin(2 * pi * 550 * i / rate);
+        signal *= 2.0 / (rate * 1.5);
+        qInfo("Denoise mode %d: background %.6f, tone %.6f", int(mode), noise, signal);
+        QVERIFY(noise < previousNoise); previousNoise = noise;
+        QVERIFY(signal > 0.014); // Keep a weak, sustained non-speech signal.
+        QVERIFY(output[rate * 4 + rate / 2] > 0.35); // Preserve a short onset.
+    }
+}
+
+void PlayerTests::noiseReductionQueue()
+{
+    AudioInfo info; QString error; QVERIFY(inspectAudio(m_path, &info, &error));
+    for (int rate : {11025, 16000, 44100, 48000}) {
+        const QAudioFormat format = output(rate, 2);
+        PcmDecoder reference; QVERIFY(reference.open(info, format, &error));
+        QVERIFY(reference.seek(40000, &error));
+        const QByteArray expected = reference.read(rate, &error);
+        DecodeWorker worker(info, format);
+        QSignalSpy failed(&worker, &DecodeWorker::failed);
+        worker.start();
+        for (NoiseReducer::Mode mode : {NoiseReducer::Standard, NoiseReducer::Light, NoiseReducer::Off}) {
+            worker.seek(0, NoiseReducer::Off);
+            worker.seek(16000, NoiseReducer::Standard);
+            worker.seek(40000, mode); // Last request wins, including mode and history.
+            QByteArray data;
+            QElapsedTimer timer; timer.start();
+            while (!worker.finishedReading() && timer.elapsed() < 5000) {
+                QVERIFY(worker.bufferedBytes() <= rate * 4 * 2);
+                data += worker.take(736);
+                QTest::qWait(1);
+            }
+            data += worker.take(rate * 4 * 2);
+            QVERIFY(worker.finishedReading());
+            QCOMPARE(data.size(), expected.size());
+            for (int i = 0; i < data.size(); i += 4) QCOMPARE(data.mid(i, 2), data.mid(i + 2, 2));
+            if (mode == NoiseReducer::Off) {
+                QCOMPARE(data, expected);
+            }
+            worker.seek(info.frames, mode);
+            QTRY_VERIFY(worker.finishedReading());
+            QVERIFY(worker.take(4096).isEmpty());
+        }
+        worker.shutdown(); QCOMPARE(failed.size(), 0);
+    }
+}
+
+void PlayerTests::noiseReductionSample()
+{
+    const QString path = QString::fromLocal8Bit(qgetenv("MYVR_DENOISE_SAMPLE"));
+    if (path.isEmpty()) QSKIP("Set MYVR_DENOISE_SAMPLE for supplied-recording comparisons.");
+    const QString destination = QString::fromLocal8Bit(qgetenv("MYVR_DENOISE_OUTPUT"));
+    if (!destination.isEmpty()) QVERIFY(QDir().mkpath(destination));
+    AudioInfo info; QString error; QVERIFY(inspectAudio(path, &info, &error));
+    // Cover distributed low-level backgrounds, onsets and high-energy events.
+    for (int second : {0, 180, 628, 660, 755, 808, 1258, 1315, 1700, 2660, 3380, 3588}) {
+        PcmDecoder decoder; QVERIFY(decoder.open(info, output(info.sampleRate, info.channels), &error));
+        const qint64 start = qMin(qint64(second) * info.sampleRate, info.frames - 1);
+        const int warm = int(qMin(start, qint64(info.sampleRate)));
+        QVERIFY(decoder.seek(start, &error, warm));
+        const QVector<double> input = decoder.readFrames(warm + 12 * info.sampleRate, &error);
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        for (NoiseReducer::Mode mode : {NoiseReducer::Off, NoiseReducer::Light, NoiseReducer::Standard}) {
+            const QVector<double> data = reduceAudio(input, info.sampleRate, info.channels, mode, 2048).mid(warm * info.channels);
+            QCOMPARE(data.size(), input.size() - warm * info.channels);
+            double energy = 0;
+            for (double value : data) { QVERIFY(std::isfinite(value)); energy += value * value; }
+            qInfo("Sample %04ds mode %d: %.2f dBFS", second, int(mode), 10 * std::log10(energy / data.size() + 1e-20));
+            if (destination.isEmpty()) continue;
+            SF_INFO sf = {}; sf.samplerate = info.sampleRate; sf.channels = info.channels;
+            sf.format = SF_FORMAT_WAV | SF_FORMAT_PCM_16;
+            const QString target = QDir(destination).filePath(QString("%1-%2.wav").arg(second, 4, 10, QLatin1Char('0')).arg(int(mode)));
+#ifdef Q_OS_WIN
+            SNDFILE *file = sf_wchar_open(reinterpret_cast<const wchar_t *>(target.utf16()), SFM_WRITE, &sf);
+#else
+            SNDFILE *file = sf_open(QFile::encodeName(target).constData(), SFM_WRITE, &sf);
+#endif
+            QVERIFY(file);
+            QCOMPARE(sf_writef_double(file, data.constData(), data.size() / info.channels), sf_count_t(data.size() / info.channels));
+            QCOMPARE(sf_close(file), 0);
+        }
+    }
 }
 
 void PlayerTests::aggregateRanges()
@@ -265,13 +418,19 @@ void PlayerTests::decoderQueue()
 void PlayerTests::engineStates()
 {
     PlaybackEngine engine; QString error;
+    QCOMPARE(engine.noiseReduction(), NoiseReducer::Off);
     QVERIFY(engine.open(m_path, &error));
     QCOMPARE(engine.state(), PlaybackEngine::Stopped);
     engine.seekToMs(1500); QCOMPARE(engine.positionMs(), 1500LL);
+    engine.setNoiseReduction(NoiseReducer::Light);
+    QCOMPARE(engine.noiseReduction(), NoiseReducer::Light);
+    QCOMPARE(engine.state(), PlaybackEngine::Stopped); QCOMPARE(engine.positionMs(), 1500LL);
+    engine.setNoiseReduction(99); QCOMPARE(engine.noiseReduction(), NoiseReducer::Light);
     engine.seekToMs(-1); QCOMPARE(engine.positionMs(), 1500LL);
     engine.seekToMs(3001); QCOMPARE(engine.positionMs(), 1500LL);
     engine.stop(); QCOMPARE(engine.positionMs(), 0LL);
     engine.close(); QCOMPARE(engine.state(), PlaybackEngine::Closed);
+    QVERIFY(engine.open(m_path, &error)); QCOMPARE(engine.noiseReduction(), NoiseReducer::Light);
 }
 
 void PlayerTests::timelineInteraction()
@@ -334,7 +493,10 @@ void PlayerTests::windowSoundJump()
     const QString path = create("jump.wav", 16000, 1, SF_FORMAT_WAV | SF_FORMAT_PCM_16, 2);
     QVERIFY(!path.isEmpty());
     MainWindow window;
+    QComboBox *denoise = window.findChild<QComboBox *>("noiseReduction");
+    QVERIFY(denoise); QCOMPARE(denoise->currentIndex(), 0); QCOMPARE(denoise->count(), 3);
     QVERIFY(window.openFile(path)); // Invalid timestamp must not disable sound navigation.
+    denoise->setCurrentIndex(1);
     QVERIFY(!window.findChild<QLineEdit *>("targetTime"));
     QSpinBox *threshold = window.findChild<QSpinBox *>("silenceThreshold");
     QPushButton *jump = window.findChild<QPushButton *>("jump");
@@ -384,6 +546,7 @@ void PlayerTests::windowSoundJump()
     }
     threshold->setValue(-1);
     QVERIFY(window.openFile(m_path)); // Switching files cancels pending indexing.
+    QCOMPARE(denoise->currentIndex(), 1);
     QCOMPARE(threshold->value(), -1);
     QVERIFY(!jump->isEnabled()); QTRY_VERIFY(jump->isEnabled());
     QTest::mouseClick(jump, Qt::LeftButton);
@@ -406,6 +569,15 @@ void PlayerTests::longRecording()
         QVERIFY2(error.isEmpty(), qPrintable(error));
         QVERIFY(qAbs(qFromLittleEndian<qint16>(reinterpret_cast<const uchar *>(bytes.constData()))) > 20000);
     }
+    DecodeWorker denoised(info, output(info.sampleRate)); denoised.start();
+    for (qint64 ms : {36000500LL, 71999500LL}) {
+        denoised.seek(ms * info.sampleRate / 1000, NoiseReducer::Standard);
+        QTRY_VERIFY(denoised.bufferedBytes() >= 200);
+        const QByteArray bytes = denoised.take(200);
+        QVERIFY(qAbs(qFromLittleEndian<qint16>(reinterpret_cast<const uchar *>(bytes.constData()))) > 20000);
+    }
+    denoised.seek(info.frames, NoiseReducer::Light); QTRY_VERIFY(denoised.finishedReading());
+    denoised.shutdown();
     WaveformData data;
     WaveformWorker worker(info, m_directory.filePath("long-cache"), 1);
     QSignalSpy done(&worker, &WaveformWorker::completed), failed(&worker, &WaveformWorker::failed);
@@ -458,10 +630,19 @@ void PlayerTests::audioDevicePlayback()
     QVERIFY2(failure.isEmpty(), failure.isEmpty() ? "" : qPrintable(failure.first().first().toString()));
     QCOMPARE(engine.state(), PlaybackEngine::Playing);
     QTRY_VERIFY(engine.positionMs() >= 200);
+    const qint64 switching = engine.positionMs();
+    engine.setNoiseReduction(NoiseReducer::Light);
+    QCOMPARE(engine.state(), PlaybackEngine::Playing);
+    QVERIFY(qAbs(engine.positionMs() - switching) < 100);
+    QTRY_VERIFY(engine.positionMs() >= switching + 200);
     engine.pause(); const qint64 position = engine.positionMs(); QTest::qWait(100);
     QCOMPARE(engine.positionMs(), position); QCOMPARE(engine.state(), PlaybackEngine::Paused);
+    engine.setNoiseReduction(NoiseReducer::Standard);
+    QCOMPARE(engine.state(), PlaybackEngine::Paused); QCOMPARE(engine.positionMs(), position);
     engine.seekToMs(1500); QCOMPARE(engine.state(), PlaybackEngine::Paused); QCOMPARE(engine.positionMs(), 1500LL);
     engine.play(); QTRY_VERIFY(engine.positionMs() > 1600);
+    engine.setNoiseReduction(NoiseReducer::Off);
+    engine.setNoiseReduction(NoiseReducer::Standard);
     engine.seekToMs(2500); QCOMPARE(engine.state(), PlaybackEngine::Playing);
     QElapsedTimer tail; tail.start();
     QSignalSpy done(&engine, &PlaybackEngine::playbackFinished);
